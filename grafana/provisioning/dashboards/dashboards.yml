@@ -1,0 +1,12 @@
+# Grafana açılırken json/ klasöründeki dashboard'ları otomatik yükler.
+apiVersion: 1
+
+providers:
+  - name: yazlab-trafik
+    folder: Trafik
+    type: file
+    disableDeletion: false
+    allowUiUpdates: true          # arayüzde düzenlemeye izin ver (kalıcı olması için JSON'u dışa aktarıp buraya koyun)
+    updateIntervalSeconds: 30
+    options:
+      path: /etc/grafana/provisioning/dashboards/json
