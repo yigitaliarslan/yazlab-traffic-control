@@ -1,0 +1,34 @@
+# Deney betiğinin (experiments/run_experiments.py) her koşuda çalıştıracağı komutlar.
+# Komutlar liste olarak yazılır; {ad} biçimindeki yer tutucular her koşu için doldurulur:
+#   {python}    -> betiği çalıştıran Python yorumlayıcısı
+#   {run_id} {scenario} {mode} {seed}
+#   {sumocfg}   -> simulation/generated/scenarios/{scenario}_seed{seed}.sumocfg
+#   {tripinfo}  -> experiments/results/sumo/{run_id}_tripinfo.xml   (koşuya özel, fixed/adaptive çakışmaz)
+#   {emission}  -> experiments/results/sumo/{run_id}_emission.xml
+#   {duration}  -> config.yaml simulation.duration_sec
+# Aynı değerler ortam değişkeni olarak da verilir: RUN_ID, SCENARIO, MODE, SEED, SUMOCFG,
+# TRIPINFO_OUTPUT, EMISSION_OUTPUT, KAFKA_BOOTSTRAP_SERVERS.
+#
+# "simulation" komutu koşu boyunca çalışır ve SUMO bitince çıkmalıdır (deney betiği bunu bekler).
+# "decision" komutu (yalnızca adaptive) arka planda başlatılır, simülasyon bitince durdurulur.
+
+# --- Gerçek sistem (1. kişinin betikleri) ---
+# NOT: Dosya adları ve parametreler 1. kişinin producer/consumer ve karar servisi yazıldığında
+#      onlarınkiyle eşitlenmelidir.
+gercek:
+  simulation:
+    fixed:    ["{python}", "simulation/run_simulation.py", "--sumocfg", "{sumocfg}", "--mode", "fixed",
+               "--tripinfo-output", "{tripinfo}", "--emission-output", "{emission}"]
+    adaptive: ["{python}", "simulation/run_simulation.py", "--sumocfg", "{sumocfg}", "--mode", "adaptive",
+               "--tripinfo-output", "{tripinfo}", "--emission-output", "{emission}"]
+  decision:
+    adaptive: ["{python}", "decision/decision_service.py"]
+
+# --- Sahte sistem (SUMO olmadan veri hattını ve deney betiğini test etmek için) ---
+mock:
+  simulation:
+    fixed:    ["{python}", "infra/mock_producer.py", "--senaryo", "{scenario}", "--mod", "fixed",
+               "--seed", "{seed}", "--adim", "{mock_adim}", "--hiz", "20"]
+    adaptive: ["{python}", "infra/mock_producer.py", "--senaryo", "{scenario}", "--mod", "adaptive",
+               "--seed", "{seed}", "--adim", "{mock_adim}", "--hiz", "20", "--kararlar"]
+  decision: {}

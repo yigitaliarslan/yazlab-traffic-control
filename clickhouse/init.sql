@@ -213,3 +213,23 @@ SELECT run_id, scenario, mode, seed, junction_id, sim_step,
        timestamp_ms                      AS decision_ts_ms,
        timestamp_ms - source_event_ts_ms AS latency_ms
 FROM traffic.control_decisions;
+
+-- =====================================================================
+-- 7) Deney koşuları: experiments/run_experiments.py her koşunun başlangıç/bitiş/durumunu yazar
+-- =====================================================================
+CREATE TABLE IF NOT EXISTS traffic.experiment_runs
+(
+    run_id         LowCardinality(String),
+    scenario       LowCardinality(String),
+    mode           LowCardinality(String),
+    seed           Int32,
+    started_ms     Int64,                  -- koşunun başladığı duvar saati
+    finished_ms    Int64,                  -- koşunun bittiği duvar saati
+    status         LowCardinality(String), -- ok / failed / timeout
+    exit_code      Int32,
+    tripinfo_path  String,                 -- SUMO tripinfo çıktısı (analiz bunu okur)
+    emission_path  String,
+    note           String
+)
+ENGINE = ReplacingMergeTree(finished_ms)   -- aynı koşu tekrarlanırsa son kayıt kalır
+ORDER BY run_id;
