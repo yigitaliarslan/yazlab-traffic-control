@@ -1,0 +1,17 @@
+# Grafana açılırken ClickHouse veri kaynağını otomatik ekler.
+# Kullanıcı/şifre/veritabanı docker-compose.yml'daki ortam değişkenlerinden gelir.
+apiVersion: 1
+
+datasources:
+  - name: ClickHouse
+    uid: clickhouse
+    type: grafana-clickhouse-datasource
+    isDefault: true
+    jsonData:
+      host: clickhouse
+      port: 9000
+      protocol: native
+      username: ${CLICKHOUSE_USER}
+      defaultDatabase: ${CLICKHOUSE_DB}
+    secureJsonData:
+      password: ${CLICKHOUSE_PASSWORD}
