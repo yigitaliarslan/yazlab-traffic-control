@@ -239,6 +239,10 @@ def kosulari_hazirla(cfg: dict, args) -> list[dict]:
 
 
 def main() -> None:
+    # Windows konsolu (cp1252) Türkçe karakterlerde çökmesin
+    for akis in (sys.stdout, sys.stderr):
+        if hasattr(akis, "reconfigure"):
+            akis.reconfigure(encoding="utf-8", errors="replace")
     cfg = yaml_oku(CONFIG_YOLU)
     ap = argparse.ArgumentParser(description="Senaryo × yöntem × seed deney koşularını çalıştırır")
     ap.add_argument("--senaryolar", nargs="+", help="yalnızca bu senaryolar (varsayılan: hepsi)")
