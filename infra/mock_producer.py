@@ -2,19 +2,24 @@
 
 contracts/schemas.md'deki formatta Kafka'ya mesaj basar:
   * traffic_raw         : her simülasyon adımında her kavşak için bir mesaj (her zaman)
-  * traffic_metrics     : --hepsi verilirse, pencere sonunda sahte Spark çıktısı
-  * control_decisions   : --hepsi verilirse, kuyruk eşiği aşılınca sahte karar
-  * control_applied     : --hepsi verilirse, her kararın SUMO'ya uygulandığı an (uçtan uca gecikme)
+  * traffic_metrics     : --metrics (ya da --hepsi) verilirse, pencere sonunda sahte Spark çıktısı
+                          (Spark işi çalışıyorsa VERMEYİN; gerçek pencerelerle karışır)
+  * control_decisions   : --kararlar (ya da --hepsi) verilirse, kuyruk eşiği aşılınca sahte karar
+  * control_applied     : --kararlar (ya da --hepsi) verilirse, kararın SUMO'ya uygulandığı an (uçtan uca gecikme)
+
+Kuyruk yoğunluğu zamanla dalgalanır (kavşaklar farklı fazda), böylece plan değişiklikleri de üretilir.
 
 Örnek (depo kökünden, servisler ayaktayken):
   python infra/mock_producer.py --adim 120 --hiz 20
   python infra/mock_producer.py --senaryo S2_main_surge --mod adaptive --seed 42 --hepsi
+  python infra/mock_producer.py --adim 600 --kararlar      # Spark çalışırken (Grafana testi)
 
 Kafka adresi KAFKA_BOOTSTRAP_SERVERS ortam değişkeninden okunur (bilgisayardan: localhost:9094).
 """
 
 import argparse
 import json
+import math
 import os
 import random
 import sys
@@ -107,8 +112,12 @@ def main() -> None:
     ap.add_argument("--seed", type=int, default=sim["seeds"][0])
     ap.add_argument("--adim", type=int, default=60, help="kaç simülasyon adımı üretilsin")
     ap.add_argument("--hiz", type=float, default=10.0, help="saniyede kaç simülasyon adımı (0 = beklemeden)")
-    ap.add_argument("--hepsi", action="store_true", help="sahte traffic_metrics ve control_decisions da bas")
+    ap.add_argument("--metrics", action="store_true", help="sahte traffic_metrics bas (Spark yerine)")
+    ap.add_argument("--kararlar", action="store_true", help="sahte control_decisions + control_applied bas")
+    ap.add_argument("--hepsi", action="store_true", help="--metrics ve --kararlar birlikte")
     args = ap.parse_args()
+    if args.hepsi:
+        args.metrics = args.kararlar = True
 
     run_id = cfg["experiment"]["run_id_format"].format(scenario=args.senaryo, mode=args.mod, seed=args.seed)
     ortak = {"run_id": run_id, "scenario": args.senaryo, "mode": args.mod, "seed": args.seed}
@@ -122,16 +131,18 @@ def main() -> None:
     pencere_tamponu = {k: [] for k in sim["junctions"]}
     sayac = {"raw": 0, "metrics": 0, "decisions": 0, "applied": 0}
 
-    print(f"run_id={run_id}  Kafka={adres}  adım={args.adim}  hepsi={args.hepsi}")
+    faz = {k: i * 2.1 for i, k in enumerate(sim["junctions"])}  # kavşaklar farklı zamanda yoğunlaşsın
+    print(f"run_id={run_id}  Kafka={adres}  adım={args.adim}  metrics={args.metrics}  kararlar={args.kararlar}")
     for adim in range(1, args.adim + 1):
         for kavsak in sim["junctions"]:
-            mesaj = ham_mesaj(ortak, adim, kavsak, aktif_plan[kavsak], yogunluk)
+            dalga = 0.6 + 0.8 * (0.5 + 0.5 * math.sin(2 * math.pi * adim / 180 + faz[kavsak]))
+            mesaj = ham_mesaj(ortak, adim, kavsak, aktif_plan[kavsak], yogunluk * dalga)
             producer.send(topics["raw"], key=f"{run_id}:{kavsak}", value=mesaj)
             sayac["raw"] += 1
             pencere_tamponu[kavsak].append(mesaj)
 
         # Pencere bitti: sahte Spark çıktısı + gerekirse sahte karar
-        if args.hepsi and adim % pencere == 0:
+        if (args.metrics or args.kararlar) and adim % pencere == 0:
             for kavsak, kayitlar in pencere_tamponu.items():
                 n = len(kayitlar)
                 bitis_ms = kayitlar[-1]["timestamp_ms"]
@@ -146,11 +157,14 @@ def main() -> None:
                     "avg_occupancy": round(sum(k["occupancy"] for k in kayitlar) / n, 3),
                     "latest_event_ts_ms": bitis_ms,
                 }
-                producer.send(topics["metrics"], key=f"{run_id}:{kavsak}", value=gosterge)
-                sayac["metrics"] += 1
+                if args.metrics:
+                    producer.send(topics["metrics"], key=f"{run_id}:{kavsak}", value=gosterge)
+                    sayac["metrics"] += 1
 
-                yeni_plan = "ana_yol_uzun" if gosterge["avg_queue"] >= 8 else "normal"
-                if yeni_plan != aktif_plan[kavsak]:
+                kuyruk = gosterge["avg_queue"]
+                seviye = "high" if kuyruk >= 10 else "medium" if kuyruk >= 6 else "low"
+                yeni_plan = {"high": "ana_yol_uzun", "medium": "normal", "low": "yan_yol_uzun"}[seviye]
+                if args.kararlar and yeni_plan != aktif_plan[kavsak]:
                     time.sleep(random.uniform(0.02, 0.08))  # karar servisinin işlem süresini taklit et
                     karar = {
                         **ortak,
@@ -158,7 +172,7 @@ def main() -> None:
                         "source_event_ts_ms": bitis_ms,
                         "sim_step": float(adim),
                         "junction_id": kavsak,
-                        "density_level": "high" if yeni_plan == "ana_yol_uzun" else "low",
+                        "density_level": seviye,
                         "previous_plan": aktif_plan[kavsak],
                         "selected_plan": yeni_plan,
                         "reason": f"MOCK avg_queue={gosterge['avg_queue']}",
