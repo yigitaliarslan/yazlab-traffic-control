@@ -4,6 +4,7 @@ kafka:
     raw: "traffic_raw"
     metrics: "traffic_metrics"
     decisions: "control_decisions"
+    applied: "control_applied"
 
 osm:
   location_name: "Kadikoy Bagdat Caddesi (Istanbul) - Baglantili Kavsak Koridoru"
@@ -61,6 +62,7 @@ streaming:
   group_by: ["run_id", "junction_id"]
 
 decision:
+  density_levels: ["low", "medium", "high"]
   consecutive_windows: 2       # Ardışık kaç pencerede eşik aşılırsa plan değişsin
   min_control_interval_sec: 30 # Plan değişimi sonrası minimum bekleme süresi
   thresholds:

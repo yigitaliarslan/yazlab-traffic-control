@@ -49,6 +49,8 @@ Kısa zaman pencereleri üzerinden `run_id` + `junction_id` bazında gruplanarak
 
 Eşik, ardışık pencere, histerezis ve minimum kontrol aralığı kuralları sağlandığında üretilir. Karar servisi, gelen `traffic_metrics` mesajındaki `run_id` (ve `scenario`, `mode`, `seed`) alanlarını aynen bu mesaja kopyalar.
 
+- **`density_level` izin verilen değerler:** `"low"`, `"medium"`, `"high"`
+
 ```json
 {
   "run_id": "S2_main_surge_adaptive_seed42",
@@ -66,4 +68,26 @@ Eşik, ardışık pencere, histerezis ve minimum kontrol aralığı kuralları s
 }
 ```
 
-> **Uçtan uca gecikme ölçümü:** `control_decisions` mesajının SUMO'ya uygulandığı zaman damgası ile `source_event_ts_ms` arasındaki fark üzerinden hesaplanır.
+## 4. `control_applied` (TraCI Consumer → Kafka & ClickHouse)
+
+TraCI consumer, `control_decisions` mesajını alıp SUMO'daki aktif sinyal planını (`traci.trafficlight.setProgram`) fiilen değiştirdiği anda bu topic'e bir kayıt yazar.
+
+```json
+{
+  "run_id": "S2_main_surge_adaptive_seed42",
+  "junction_id": "K1",
+  "sim_step": 130.0,
+  "scenario": "S2_main_surge",
+  "mode": "adaptive",
+  "seed": 42,
+  "density_level": "high",
+  "selected_plan": "ana_yol_uzun",
+  "source_event_ts_ms": 1766230009900,
+  "decision_ts_ms": 1766230010150,
+  "applied_ts_ms": 1766230010195,
+  "e2e_latency_ms": 295
+}
+```
+
+> **Uçtan uca gecikme ölçümü:** `e2e_latency_ms = applied_ts_ms - source_event_ts_ms` (verinin SUMO'dan üretilmesi → Kafka → Spark → Karar Servisi → Kafka → SUMO'ya uygulanması toplam süresi).
+
