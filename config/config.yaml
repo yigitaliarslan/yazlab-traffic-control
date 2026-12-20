@@ -45,10 +45,20 @@ simulation:
     - "S2_main_surge"
     - "S3_side_congestion"
 
+experiment:
+  run_id_format: "{scenario}_{mode}_seed{seed}"
+  modes: ["fixed", "adaptive"]
+  env_vars:
+    run_id: "RUN_ID"
+    scenario: "SCENARIO"
+    mode: "MODE"
+    seed: "SEED"
+
 streaming:
   window_duration_sec: 10
   slide_duration_sec: 5
   watermark_sec: 10
+  group_by: ["run_id", "junction_id"]
 
 decision:
   consecutive_windows: 2       # Ardışık kaç pencerede eşik aşılırsa plan değişsin
