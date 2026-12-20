@@ -25,10 +25,13 @@ gercek:
     adaptive: ["{python}", "decision/decision_service.py"]
 
 # --- Sahte sistem (SUMO olmadan veri hattını ve deney betiğini test etmek için) ---
+# adaptive: gerçek Spark çıktısıyla kapalı çevrim (mock_karar_servisi karar verir, mock_producer uygular).
+# Spark pencereleri duvar saatine göre çalıştığı için hız düşük tutulur (saniyede 4 adım).
 mock:
   simulation:
     fixed:    ["{python}", "infra/mock_producer.py", "--senaryo", "{scenario}", "--mod", "fixed",
-               "--seed", "{seed}", "--adim", "{mock_adim}", "--hiz", "20"]
+               "--seed", "{seed}", "--adim", "{mock_adim}", "--hiz", "4"]
     adaptive: ["{python}", "infra/mock_producer.py", "--senaryo", "{scenario}", "--mod", "adaptive",
-               "--seed", "{seed}", "--adim", "{mock_adim}", "--hiz", "20", "--kararlar"]
-  decision: {}
+               "--seed", "{seed}", "--adim", "{mock_adim}", "--hiz", "4", "--geri-besleme"]
+  decision:
+    adaptive: ["{python}", "infra/mock_karar_servisi.py"]
