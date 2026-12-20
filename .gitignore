@@ -1,0 +1,36 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+env/
+*.egg-info/
+
+# Ortam ve gizli ayarlar
+.env
+.env.local
+
+# SUMO otomatik üretilen büyük dosyalar (üretici betikler repoda kalır)
+*.net.xml
+*.rou.xml
+*.rou.alt.xml
+*.osm
+*.osm.xml
+simulation/outputs/
+**/tripinfo*.xml
+**/emission*.xml
+**/summary*.xml
+**/queue*.xml
+
+# Deney çıktıları ve büyük veri dosyaları
+experiments/results/
+*.csv
+*.parquet
+*.log
+
+# IDE ve işletim sistemi
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
