@@ -5,11 +5,37 @@ kafka:
     metrics: "traffic_metrics"
     decisions: "control_decisions"
 
+osm:
+  location_name: "Kadikoy Bagdat Caddesi (Istanbul) - Baglantili Kavsak Koridoru"
+  output_filename: "bagdat_corridor.osm"
+  bbox:
+    south: 40.9640
+    west: 29.0620
+    north: 40.9735
+    east: 29.0820
+
 simulation:
+  network_filename: "bagdat_corridor.net.xml"
+  tls_plans_filename: "tls_plans.add.xml"
   step_length_sec: 1.0
   duration_sec: 1800
   seeds: [42, 101, 202]
   junctions: ["K1", "K2", "K3"]
+  junction_tls_map:
+    K1: "455860620"
+    K2: "455860506"
+    K3: "455860508"
+  plan_durations_sec:
+    yellow: 4
+    normal:
+      main_green: 35
+      side_green: 35
+    ana_yol_uzun:
+      main_green: 55
+      side_green: 20
+    yan_yol_uzun:
+      main_green: 20
+      side_green: 55
   plans:
     normal: "normal"
     main_long: "ana_yol_uzun"
@@ -19,10 +45,20 @@ simulation:
     - "S2_main_surge"
     - "S3_side_congestion"
 
+experiment:
+  run_id_format: "{scenario}_{mode}_seed{seed}"
+  modes: ["fixed", "adaptive"]
+  env_vars:
+    run_id: "RUN_ID"
+    scenario: "SCENARIO"
+    mode: "MODE"
+    seed: "SEED"
+
 streaming:
   window_duration_sec: 10
   slide_duration_sec: 5
   watermark_sec: 10
+  group_by: ["run_id", "junction_id"]
 
 decision:
   consecutive_windows: 2       # Ardışık kaç pencerede eşik aşılırsa plan değişsin

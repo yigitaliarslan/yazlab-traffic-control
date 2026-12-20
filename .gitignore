@@ -17,6 +17,7 @@ env/
 *.rou.alt.xml
 *.osm
 *.osm.xml
+simulation/generated/
 simulation/outputs/
 **/tripinfo*.xml
 **/emission*.xml
