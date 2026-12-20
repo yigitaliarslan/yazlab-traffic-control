@@ -87,10 +87,11 @@ services:
       retries: 12
       start_period: 10s
 
-  # --- Spark (standalone: 1 master + 1 worker) ---
-  # Structured Streaming işi spark/ klasöründen spark-master'a gönderilir (sonraki PR).
+  # --- Spark (standalone: 1 master + 1 worker + iş gönderen spark-job) ---
+  # İmaj spark/Dockerfile'dan derlenir: apache/spark:3.5.3 + Kafka bağlayıcısı + PyYAML
   spark-master:
-    image: apache/spark:3.5.3
+    build: ../spark
+    image: yazlab-spark:3.5.3
     container_name: spark-master
     command: ["/opt/spark/bin/spark-class", "org.apache.spark.deploy.master.Master", "--host", "spark-master"]
     depends_on:
@@ -106,7 +107,7 @@ services:
       - ../config:/opt/yazlab/config:ro
 
   spark-worker:
-    image: apache/spark:3.5.3
+    image: yazlab-spark:3.5.3
     container_name: spark-worker
     command: ["/opt/spark/bin/spark-class", "org.apache.spark.deploy.worker.Worker", "spark://spark-master:7077"]
     depends_on:
@@ -118,6 +119,39 @@ services:
     volumes:
       - ../spark:/opt/yazlab/spark
       - ../config:/opt/yazlab/config:ro
+
+  # traffic_raw -> pencereli göstergeler -> traffic_metrics işini başlatır (sürücü bu konteynerde çalışır).
+  # Checkpoint volume'da tutulur; konteyner yeniden başlarsa iş kaldığı yerden devam eder.
+  spark-job:
+    image: yazlab-spark:3.5.3
+    container_name: spark-job
+    depends_on:
+      - spark-worker
+      - clickhouse
+    command:
+      - /opt/spark/bin/spark-submit
+      - --master
+      - spark://spark-master:7077
+      - --conf
+      - spark.driver.host=spark-job
+      - --conf
+      - spark.cores.max=${SPARK_WORKER_CORES:-2}
+      - /opt/yazlab/spark/streaming_job.py
+    environment:
+      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      CONFIG_PATH: /opt/yazlab/config/config.yaml
+      CHECKPOINT_DIR: /opt/yazlab/checkpoint/traffic_metrics
+      STARTING_OFFSETS: ${SPARK_STARTING_OFFSETS:-earliest}
+      TRIGGER_INTERVAL: ${SPARK_TRIGGER_INTERVAL:-1 second}
+      CLICKHOUSE_URL: http://clickhouse:8123
+      CLICKHOUSE_USER: ${CLICKHOUSE_USER:-yazlab}
+      CLICKHOUSE_PASSWORD: ${CLICKHOUSE_PASSWORD:-yazlab}
+      CLICKHOUSE_DB: ${CLICKHOUSE_DB:-traffic}
+    volumes:
+      - ../spark:/opt/yazlab/spark:ro
+      - ../config:/opt/yazlab/config:ro
+      - spark_checkpoint:/opt/yazlab/checkpoint
+    restart: on-failure
 
   # --- Grafana (ClickHouse veri kaynağı hazır gelir) ---
   grafana:
@@ -143,3 +177,4 @@ volumes:
   kafka_veri:
   clickhouse_veri:
   grafana_veri:
+  spark_checkpoint:
