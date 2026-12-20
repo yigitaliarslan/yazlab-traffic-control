@@ -174,7 +174,22 @@ SELECT run_id, junction_id, sim_step, scenario, mode, seed, density_level, selec
 FROM traffic.kafka_control_applied;
 
 -- =====================================================================
--- 5) Karar gecikmesi: veri üretiminden kararın üretilmesine kadar geçen süre
+-- 5) Spark işlem hızı: her mikro-parti için işlenen kayıt/saniye (spark/streaming_job.py yazar)
+-- =====================================================================
+CREATE TABLE IF NOT EXISTS traffic.spark_progress
+(
+    batch_id                Int64,
+    batch_ts                DateTime64(3, 'UTC'),   -- mikro-partinin başladığı an
+    num_input_rows          Int64,                  -- partide işlenen traffic_raw mesajı
+    input_rows_per_sec      Float64,                -- Kafka'dan gelme hızı
+    processed_rows_per_sec  Float64,                -- Spark'ın işleme hızı
+    trigger_ms              Int64                   -- partinin toplam işlem süresi
+)
+ENGINE = ReplacingMergeTree
+ORDER BY (batch_ts, batch_id);
+
+-- =====================================================================
+-- 6) Karar gecikmesi: veri üretiminden kararın üretilmesine kadar geçen süre
 --    (Kafka -> Spark -> karar servisi kısmı; uygulama dahil toplam süre control_applied.e2e_latency_ms'tedir)
 -- =====================================================================
 CREATE TABLE IF NOT EXISTS traffic.decision_latency
