@@ -4,9 +4,14 @@
   - <grupNo>_kaynakkod.txt : Depodaki tüm kaynak kod ve yapılandırma dosyaları
   - <grupNo>.txt           : GitHub depo bağlantısı
 
+Yalnızca git'te izlenen dosyalar alınır; böylece yerel/kişisel dosyalar (.gitignore'daki ya da hiç
+eklenmemiş olanlar) teslime sızmaz. Git kullanılamazsa klasör taramasına geri dönülür.
+
+Dosya adları isterlerdeki biçimde olmalı: --grup-no yalnızca grup numarasıdır (örn. 14 -> 14_kaynakkod.txt, 14.txt).
+
 Kullanım:
-    python scripts/export_source_code.py --grup-no grup12
-    python scripts/export_source_code.py --grup-no grup12 --out-dir teslim
+    python scripts/export_source_code.py --grup-no 14
+    python scripts/export_source_code.py --grup-no 14 --out-dir teslim
 """
 
 from __future__ import annotations
@@ -61,10 +66,26 @@ def detect_repo_url() -> str:
         return "https://github.com/yigitaliarslan/yazlab-traffic-control"
 
 
+def tracked_files(root: Path) -> list[Path] | None:
+    """git'te izlenen dosyaları döndürür; git yoksa ya da depo değilse None."""
+    try:
+        out = subprocess.check_output(
+            ["git", "-C", str(root), "ls-files", "-z"],
+            stderr=subprocess.DEVNULL,
+        )
+    except (subprocess.SubprocessError, OSError):
+        return None
+    return sorted(root / name for name in out.decode("utf-8").split("\0") if name)
+
+
 def collect_source_files(root: Path) -> list[Path]:
     files: list[Path] = []
-    for path in sorted(root.rglob("*")):
-        if path.is_dir():
+    candidates = tracked_files(root)
+    if candidates is None:
+        print("[export_source_code] UYARI: git kullanılamadı, klasör taranıyor (yerel dosyalar da girebilir)")
+        candidates = sorted(root.rglob("*"))
+    for path in candidates:
+        if not path.is_file():
             continue
         rel_parts = path.relative_to(root).parts
         if any(part in EXCLUDED_DIRS for part in rel_parts):
@@ -106,7 +127,7 @@ def export_bundle(grup_no: str, out_dir: Path, repo_url: str) -> tuple[Path, Pat
 def main() -> None:
     configure_stdio()
     ap = argparse.ArgumentParser(description="Teslim kaynak kod ve repo link dosyalarını üretir")
-    ap.add_argument("--grup-no", required=True, help="Dosya ön eki (örn. grup12)")
+    ap.add_argument("--grup-no", required=True, help="Grup numarası (örn. 14 -> 14_kaynakkod.txt)")
     ap.add_argument("--out-dir", default="teslim", help="Çıktı klasörü (varsayılan: teslim)")
     ap.add_argument("--repo-url", default=None, help="GitHub repo URL'si (boşsa git origin'den okunur)")
     args = ap.parse_args()
