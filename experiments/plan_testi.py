@@ -102,19 +102,21 @@ def faz_raporu(traci, sumolib, cfg: dict, senaryolar: list[str], seed: int) -> N
             fazlar = traci.trafficlight.getAllProgramLogics(tls)
             normal = next((p for p in fazlar if p.programID == "normal"), fazlar[0])
             # build_tls_plans ile aynı kural: içinde y olan faz sarıdır, G/g içeren diğerleri yeşil
-            yesiller = [f.state for f in normal.phases
+            yesiller = [(i, f.state) for i, f in enumerate(normal.phases)
                         if "y" not in f.state.lower() and ("G" in f.state or "g" in f.state)]
+            ana_faz = sim.get("junction_main_phase", {}).get(kavsak, yesiller[0][0])
             baglar = traci.trafficlight.getControlledLinks(tls)
-            print(f"\n=== {kavsak} (tls {tls})  yeşil fazlar: {yesiller}")
-            print("    (plan üretici 1. yeşil fazı 'ana yol' sayar: ana_yol_uzun'da uzun, yan_yol_uzun'da kısa yanar)")
-            for no, durum in enumerate(yesiller, 1):
+            print(f"\n=== {kavsak} (tls {tls})  ana faz: {ana_faz} (config junction_main_phase; "
+                  "ana_yol_uzun'da uzun yanar)")
+            for no, durum in yesiller:
+                etiket = "ANA" if no == ana_faz else "yan"
                 girisler = sorted({ag.getLane(g).getEdge() for i, b in enumerate(baglar)
                                    if i < len(durum) and durum[i] in "Gg" for g, _, _ in b},
                                   key=lambda e: e.getID())
                 for kenar in girisler:
                     talep = "  ".join(f"{s.split('_')[0]}: main={talepler[s][(kenar.getID(), 'main')]:4} "
                                       f"side={talepler[s][(kenar.getID(), 'side')]:4}" for s in senaryolar)
-                    print(f"  {no}. yeşil faz  giriş {kenar.getID():>16}  şerit={kenar.getLaneNumber()} "
+                    print(f"  faz {no} ({etiket})  giriş {kenar.getID():>16}  şerit={kenar.getLaneNumber()} "
                           f"öncelik={kenar.getPriority():2}  | {talep}")
     finally:
         traci.close()
