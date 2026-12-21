@@ -26,6 +26,20 @@ simulation:
     K1: "455860620"
     K2: "455860506"
     K3: "455860508"
+  junction_main_phase:
+    K1: 0
+    K2: 2
+    K3: 2
+  junction_approaches:
+    K1:
+      main: ["38132451#5"]
+      side: ["1457757998#0"]
+    K2:
+      main: ["38132451#7"]
+      side: ["-712200603#0", "712200602#5"]
+    K3:
+      main: ["1081579823#0"]
+      side: ["712200603#1"]
   plan_durations_sec:
     yellow: 4
     normal:

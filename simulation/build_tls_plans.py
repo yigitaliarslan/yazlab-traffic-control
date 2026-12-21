@@ -35,17 +35,21 @@ def classify_phase(state: str) -> str:
     return "other"
 
 
-def build_plan_phases(base_phases: list, main_green: int, side_green: int, yellow: int) -> list[tuple[int, str]]:
-    """Mevcut faz dizgelerini koruyarak ana/yan yol yeşil sürelerini uygular."""
-    green_seen = 0
+def build_plan_phases(
+    base_phases: list,
+    main_green: int,
+    side_green: int,
+    yellow: int,
+    main_phase_idx: int = 0,
+) -> list[tuple[int, str]]:
+    """Mevcut faz dizgelerini koruyarak ana/yan yol yeşil sürelerini doğru faza uygular."""
     result: list[tuple[int, str]] = []
-    for phase in base_phases:
+    for idx, phase in enumerate(base_phases):
         kind = classify_phase(phase.state)
         if kind == "yellow":
             dur = yellow
         elif kind == "green":
-            dur = main_green if green_seen == 0 else side_green
-            green_seen += 1
+            dur = main_green if idx == main_phase_idx else side_green
         else:
             dur = int(phase.duration)
         result.append((dur, phase.state))
@@ -56,6 +60,7 @@ def generate_tls_additional(net_path: pathlib.Path, out_path: pathlib.Path, cfg:
     net = sumolib.net.readNet(str(net_path), withPrograms=True)
     sim_cfg = cfg["simulation"]
     tls_map: dict[str, str] = sim_cfg["junction_tls_map"]
+    main_phase_map: dict[str, int] = sim_cfg.get("junction_main_phase") or {}
     durations = sim_cfg["plan_durations_sec"]
     yellow = int(durations["yellow"])
 
@@ -71,6 +76,7 @@ def generate_tls_additional(net_path: pathlib.Path, out_path: pathlib.Path, cfg:
             raise ValueError(f"tls_id='{tls_id}' için varsayılan program bulunamadı.")
         base_prog = next(iter(programs.values()))
         base_phases = base_prog.getPhases()
+        main_phase_idx = int(main_phase_map.get(logical_id, 0))
 
         for plan_key in ("normal", "ana_yol_uzun", "yan_yol_uzun"):
             plan_cfg = durations[plan_key]
@@ -89,11 +95,15 @@ def generate_tls_additional(net_path: pathlib.Path, out_path: pathlib.Path, cfg:
                 main_green=int(plan_cfg["main_green"]),
                 side_green=int(plan_cfg["side_green"]),
                 yellow=yellow,
+                main_phase_idx=main_phase_idx,
             )
             for dur, state in phases:
                 ET.SubElement(tl_elem, "phase", {"duration": str(dur), "state": state})
 
-        print(f"[build_tls_plans] {logical_id} (tls_id={tls_id}): 3 plan oluşturuldu (normal, ana_yol_uzun, yan_yol_uzun)")
+        print(
+            f"[build_tls_plans] {logical_id} (tls_id={tls_id}, main_phase={main_phase_idx}): "
+            "3 plan oluşturuldu (normal, ana_yol_uzun, yan_yol_uzun)"
+        )
 
     tree = ET.ElementTree(root)
     ET.indent(tree, space="  ")

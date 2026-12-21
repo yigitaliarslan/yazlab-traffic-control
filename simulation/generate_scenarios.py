@@ -28,64 +28,131 @@ def load_config() -> dict:
         return yaml.safe_load(fh)
 
 
-def collect_corridor_routes(net: sumolib.net.Net, tls_map: dict[str, str]) -> dict[str, list[list[str]]]:
-    """K1, K2, K3 kavşaklarından geçen geçerli ana yol ve yan yol rotalarını bulur."""
+def _extend_route_safely(
+    net: sumolib.net.Net,
+    edge_ids: list[str],
+    forbidden_edges: set[str],
+) -> list[str]:
+    """Rotayı başından ve sonundan yasaklı (karşı faz) kenarlara girmeden 1 kenar uzatır."""
+    route = list(edge_ids)
+    first_edge = net.getEdge(route[0])
+    for prev_e in first_edge.getIncoming().keys():
+        pid = prev_e.getID()
+        if pid not in forbidden_edges and pid not in route:
+            route.insert(0, pid)
+            break
+
+    last_edge = net.getEdge(route[-1])
+    for next_e in last_edge.getOutgoing().keys():
+        nid = next_e.getID()
+        if nid not in forbidden_edges and nid not in route:
+            route.append(nid)
+            break
+    return route
+
+
+def collect_corridor_routes(
+    net: sumolib.net.Net,
+    tls_map: dict[str, str],
+    approaches: dict[str, dict[str, list[str]]] | None = None,
+) -> dict[str, list[list[str]]]:
+    """K1, K2, K3 kavşaklarının ana yol ve yan yol fazlarına birebir hizalı rotaları bulur.
+
+    config.yaml -> simulation.junction_approaches tanımlıysa:
+      - main rotalar yalnızca ana koridor giriş kenarlarından geçer (yan faz kenarlarına girmez)
+      - side rotalar yalnızca yan yol giriş kenarlarından geçer (ana faz kenarlarına girmez)
+    """
     tls_by_id = {t.getID(): t for t in net.getTrafficLights()}
-    ordered_tls = [tls_map["K1"], tls_map["K2"], tls_map["K3"]]
+    ordered_jids = ["K1", "K2", "K3"]
 
-    in_edges_by_tls: dict[str, list] = {}
-    out_edges_by_tls: dict[str, list] = {}
-    for tid in ordered_tls:
-        tls = tls_by_id[tid]
-        in_edges_by_tls[tid] = list({c[0].getEdge() for c in tls.getConnections()})
-        out_edges_by_tls[tid] = list({c[1].getEdge() for c in tls.getConnections()})
+    if approaches:
+        all_main_in = {eid for j in ordered_jids for eid in approaches[j]["main"]}
+        all_side_in = {eid for j in ordered_jids for eid in approaches[j]["side"]}
 
-    main_routes: list[list[str]] = []
-    # K1 girişinden K3 çıkışına ulaşan tüm geçerli koridor rotaları
+        main_routes: list[list[str]] = []
+        side_routes: list[list[str]] = []
+
+        # 1) K1 ana giriş -> K2 ana giriş -> K2 çıkış (K3 yan girişine girmeyen çıkışlar)
+        #    ve K1 ana giriş -> K3 ana giriş -> K3 çıkış koridor rotaları
+        k1_main_edges = [net.getEdge(eid) for eid in approaches["K1"]["main"]]
+        for target_j in ("K2", "K3"):
+            target_tls = tls_by_id[tls_map[target_j]]
+            target_main_in = set(approaches[target_j]["main"])
+            target_outs = list({c[1].getEdge() for c in target_tls.getConnections() if c[0].getEdge().getID() in target_main_in})
+            for start_e in k1_main_edges:
+                for end_e in target_outs:
+                    path, _ = net.getShortestPath(start_e, end_e)
+                    if not path or len(path) < 3:
+                        continue
+                    ids = [e.getID() for e in path]
+                    if any(eid in all_side_in for eid in ids):
+                        continue
+                    if not any(eid in target_main_in for eid in ids):
+                        continue
+                    ext = _extend_route_safely(net, ids, all_side_in)
+                    if ext not in main_routes:
+                        main_routes.append(ext)
+
+        # 2) Her kavşağın ana girişinden doğrudan geçen ek ana yol rotaları (özellikle K3 ana arter)
+        for jid in ordered_jids:
+            tls = tls_by_id[tls_map[jid]]
+            j_main_in = set(approaches[jid]["main"])
+            seen_pairs: set[tuple[str, str]] = set()
+            for conn in tls.getConnections():
+                in_id = conn[0].getEdge().getID()
+                out_id = conn[1].getEdge().getID()
+                if in_id not in j_main_in or out_id in all_side_in:
+                    continue
+                if (in_id, out_id) in seen_pairs:
+                    continue
+                seen_pairs.add((in_id, out_id))
+                ext = _extend_route_safely(net, [in_id, out_id], all_side_in)
+                if not any(eid in all_side_in for eid in ext) and ext not in main_routes:
+                    main_routes.append(ext)
+
+        # 3) Yan yol rotaları: yalnızca yan giriş kenarlarından başlayıp ana faz girişlerine girmeyen rotalar
+        for jid in ordered_jids:
+            tls = tls_by_id[tls_map[jid]]
+            j_side_in = set(approaches[jid]["side"])
+            seen_pairs = set()
+            for conn in tls.getConnections():
+                in_id = conn[0].getEdge().getID()
+                out_id = conn[1].getEdge().getID()
+                if in_id not in j_side_in or out_id in all_main_in:
+                    continue
+                # K1 yan girişinden çıkan 38132451#6 doğrudan K2 ana girişine (38132451#7) gider; onu hariç tut
+                out_next = {e.getID() for e in conn[1].getEdge().getOutgoing().keys()}
+                if out_next & all_main_in:
+                    continue
+                if (in_id, out_id) in seen_pairs:
+                    continue
+                seen_pairs.add((in_id, out_id))
+                ext = _extend_route_safely(net, [in_id, out_id], all_main_in)
+                if not any(eid in all_main_in for eid in ext) and ext not in side_routes:
+                    side_routes.append(ext)
+
+        if not main_routes:
+            raise RuntimeError("Ana yol yaklaşımları için geçerli rota bulunamadı.")
+        if not side_routes:
+            raise RuntimeError("Yan yol yaklaşımları için geçerli rota bulunamadı.")
+        return {"main": main_routes, "side": side_routes}
+
+    # Yedek davranış (junction_approaches tanımlı değilse)
+    ordered_tls = [tls_map[j] for j in ordered_jids]
+    in_edges_by_tls = {tid: list({c[0].getEdge() for c in tls_by_id[tid].getConnections()}) for tid in ordered_tls}
+    out_edges_by_tls = {tid: list({c[1].getEdge() for c in tls_by_id[tid].getConnections()}) for tid in ordered_tls}
+    main_routes = []
     for start_e in in_edges_by_tls[ordered_tls[0]]:
         for end_e in out_edges_by_tls[ordered_tls[2]]:
             path, _ = net.getShortestPath(start_e, end_e)
             if path and len(path) >= 3:
                 main_routes.append([e.getID() for e in path])
-
-    # K1->K2 ve K2->K3 ara koridor rotaları (yedek / ek akış)
-    for src_idx, dst_idx in ((0, 1), (1, 2)):
-        for start_e in in_edges_by_tls[ordered_tls[src_idx]]:
-            for end_e in out_edges_by_tls[ordered_tls[dst_idx]]:
-                path, _ = net.getShortestPath(start_e, end_e)
-                if path and len(path) >= 2:
-                    edge_ids = [e.getID() for e in path]
-                    if edge_ids not in main_routes:
-                        main_routes.append(edge_ids)
-
-    # Her kavşağa yan kollardan girip çıkan yerel/katılım rotaları
-    side_routes: list[list[str]] = []
+    side_routes = []
     for tid in ordered_tls:
-        tls = tls_by_id[tid]
-        seen_pairs: set[tuple[str, str]] = set()
-        for conn in tls.getConnections():
-            in_e = conn[0].getEdge()
-            out_e = conn[1].getEdge()
-            pair = (in_e.getID(), out_e.getID())
-            if pair in seen_pairs:
-                continue
-            seen_pairs.add(pair)
-            # Mümkünse bir önceki ve bir sonraki kenarla uzat
-            prev_edges = list(in_e.getIncoming().keys())
-            next_edges = list(out_e.getOutgoing().keys())
-            route = [in_e.getID(), out_e.getID()]
-            if prev_edges:
-                route.insert(0, prev_edges[0].getID())
-            if next_edges:
-                route.append(next_edges[0].getID())
+        for conn in tls_by_id[tid].getConnections():
+            route = [conn[0].getEdge().getID(), conn[1].getEdge().getID()]
             if route not in side_routes:
                 side_routes.append(route)
-
-    if not main_routes:
-        raise RuntimeError("K1 -> K2 -> K3 arasında geçerli ana yol rotası bulunamadı.")
-    if not side_routes:
-        raise RuntimeError("Kavşaklar için yan yol rotası bulunamadı.")
-
     return {"main": main_routes, "side": side_routes}
 
 
@@ -248,7 +315,7 @@ def main() -> None:
 
     OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
     net = sumolib.net.readNet(str(net_path), withPrograms=True)
-    routes = collect_corridor_routes(net, sim_cfg["junction_tls_map"])
+    routes = collect_corridor_routes(net, sim_cfg["junction_tls_map"], sim_cfg.get("junction_approaches"))
     print(
         f"[generate_scenarios] Bulunan rota sayısı -> ana yol: {len(routes['main'])}, yan yol: {len(routes['side'])}"
     )
