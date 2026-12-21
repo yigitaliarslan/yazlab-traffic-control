@@ -350,7 +350,7 @@ def main() -> None:
         if hasattr(akis, "reconfigure"):
             akis.reconfigure(encoding="utf-8", errors="replace")
     ap = argparse.ArgumentParser(description="Deney sonuçlarını analiz edip karşılaştırma grafikleri üretir")
-    ap.add_argument("--run-filtresi", help="yalnızca bu desene uyan koşular (SQL LIKE, örn. 'S2%')")
+    ap.add_argument("--run-filtresi", help="yalnızca bu desene uyan koşular (SQL LIKE, örn. 'S2%%')")
     ap.add_argument("--cikti", default=str(CIKTI_DIZINI), help="çıktı klasörü")
     args = ap.parse_args()
 
