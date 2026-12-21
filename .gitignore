@@ -26,6 +26,7 @@ simulation/outputs/
 
 # Deney çıktıları ve büyük veri dosyaları
 experiments/results/
+teslim/
 *.csv
 *.parquet
 *.log
