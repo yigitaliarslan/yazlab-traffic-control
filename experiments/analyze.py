@@ -317,6 +317,15 @@ def md_tablo(df: pd.DataFrame) -> str:
     return "\n".join(satirlar)
 
 
+def sonuc_etiketi(satir: pd.Series) -> str:
+    degisim = satir["degisim_yuzde"]
+    if pd.isna(degisim):
+        return "-"
+    if abs(degisim) < 0.05:
+        return "eşit"
+    return "adaptif daha iyi" if satir["adaptif_daha_iyi"] else "sabit daha iyi"
+
+
 def rapor_yaz(df: pd.DataFrame, iyilesme: pd.DataFrame, senaryolar: list[str], yol: Path,
               grafikler: list[Path]) -> None:
     parcalar = ["# Deney sonuçları: sabit zamanlı vs eşik tabanlı adaptif kontrol", ""]
@@ -327,8 +336,10 @@ def rapor_yaz(df: pd.DataFrame, iyilesme: pd.DataFrame, senaryolar: list[str], y
         if alt.empty:
             continue
         tablo = alt.assign(**{
-            "Değişim (%)": alt["degisim_yuzde"].map(lambda v: "-" if pd.isna(v) else f"{v:+.1f}"),
-            "Sonuç": alt["adaptif_daha_iyi"].map({True: "adaptif daha iyi", False: "sabit daha iyi"}),
+            "Değişim (%)": alt["degisim_yuzde"].map(
+                lambda v: "-" if pd.isna(v) else ("0.0" if abs(v) < 0.05 else f"{v:+.1f}")
+            ),
+            "Sonuç": alt.apply(sonuc_etiketi, axis=1),
         })[["olcut", "birim", "sabit_zamanli", "adaptif", "Değişim (%)", "Sonuç"]]
         tablo.columns = ["Ölçüt", "Birim", "Sabit zamanlı", "Adaptif", "Değişim (%)", "Sonuç"]
         parcalar += [f"## {senaryo}", "", md_tablo(tablo), ""]
